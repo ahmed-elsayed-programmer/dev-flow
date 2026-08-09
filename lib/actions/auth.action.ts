@@ -91,7 +91,7 @@ export async function signInWithCredentials(
     const existingAccount = await Account.findOne({
       provider: "credentials",
       providerAccountId: email,
-    });
+    }).select("+password");
 
     if (!existingAccount) throw new NotFoundError("Account");
 

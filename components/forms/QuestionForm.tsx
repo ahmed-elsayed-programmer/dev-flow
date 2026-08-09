@@ -1,11 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { MDXEditorMethods } from "@mdxeditor/editor";
 import { RefreshCwIcon } from "lucide-react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import React, { useRef, useTransition } from "react";
+import React, { useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -27,16 +25,12 @@ import {
 } from "../ui/form";
 import { Input } from "../ui/input";
 
-const Editor = dynamic(() => import("@/components/editor"), {
-  ssr: false,
-});
 interface QuestionFormProps {
   question?: Question;
-  isEdit: boolean;
+  isEdit?: boolean;
 }
 const QuestionForm = ({ question, isEdit = false }: QuestionFormProps) => {
   const router = useRouter();
-  const editorRef = useRef<MDXEditorMethods>(null);
 
   const [isPending, startTransition] = useTransition();
 
@@ -181,10 +175,12 @@ const QuestionForm = ({ question, isEdit = false }: QuestionFormProps) => {
                 <span className="text-primary-500">*</span>
               </FormLabel>
               <FormControl>
-                <Editor
-                  fieldChange={field.onChange}
-                  value={field.value}
-                  editorRef={editorRef}
+                <textarea
+                  required
+                  rows={12}
+                  className="paragraph-regular background-light700_dark300 light-border-2 text-dark300_light700 no-focus min-h-64 w-full resize-y rounded-md border p-4"
+                  placeholder="Describe the problem, what you tried, and the result you expected."
+                  {...field}
                 />
               </FormControl>
               <FormDescription className="body-regular mt-2.5 text-light-500">
