@@ -11,8 +11,8 @@ const VoteSchema = new Schema<IVote>(
   {
     id: { type: Schema.Types.ObjectId, required: true },
     author: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    type: { type: String, enum: ["question", "answer"], require: true },
-    voteType: { type: String, enum: ["upvote", "downvote"], require: true },
+    type: { type: String, enum: ["question", "answer"], required: true },
+    voteType: { type: String, enum: ["upvote", "downvote"], required: true },
   },
   { timestamps: true }
 );

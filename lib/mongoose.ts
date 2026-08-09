@@ -2,19 +2,12 @@ import mongoose, { Mongoose } from "mongoose";
 
 import logger from "./logger";
 
-const MONGODB_URL = process.env.MONGODB_URL;
-
-if (!MONGODB_URL) {
-  throw new Error("MONGODB_URL is not define");
-}
-
 interface MongooseCache {
   conn: Mongoose | null;
   promise: Promise<Mongoose> | null;
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var mongoose: MongooseCache;
 }
 
@@ -25,6 +18,12 @@ if (!cached) {
 }
 
 const DBConnect = async (): Promise<Mongoose> => {
+  const mongodbUrl = process.env.MONGODB_URL;
+
+  if (!mongodbUrl) {
+    throw new Error("MONGODB_URL is not defined");
+  }
+
   if (cached.conn) {
     logger.info("Using existing mongoose connection");
     return cached.conn;
@@ -32,7 +31,7 @@ const DBConnect = async (): Promise<Mongoose> => {
 
   if (!cached.promise) {
     cached.promise = mongoose
-      .connect(MONGODB_URL)
+      .connect(mongodbUrl)
       .then((result) => {
         logger.info("Connected to MongoDB");
         return result;

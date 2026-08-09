@@ -4,9 +4,11 @@ import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import Google from "next-auth/providers/google";
 
-import { IAccountDoc } from "./database/account.model";
-import { IUserDoc } from "./database/user.model";
-import { api } from "./lib/api";
+import {
+  findAccountByProviderIdentity,
+  findUserById,
+  persistVerifiedOAuthIdentity,
+} from "./lib/auth-accounts";
 import { SignInSchema } from "./lib/validations";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -20,21 +22,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (validatedFields.success) {
           const { email, password } = validatedFields.data;
 
-          const { data: existingAccount } = (await api.accounts.getByProvider(
-            email
-          )) as ActionResponse<IAccountDoc>;
+          const existingAccount = await findAccountByProviderIdentity(
+            "credentials",
+            email,
+            true
+          );
 
-          if (!existingAccount) return null;
+          if (!existingAccount?.password) return null;
 
-          console.log("Account :", existingAccount);
-
-          const { data: existingUser } = (await api.users.getById(
-            existingAccount.userId.toString()
-          )) as ActionResponse<IUserDoc>;
+          const existingUser = await findUserById(existingAccount.userId);
 
           if (!existingUser) return null;
-
-          console.log("User ;", existingUser);
 
           const isValidPassword = await bcrypt.compare(
             password,
@@ -61,14 +59,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
     async jwt({ token, account }) {
       if (account) {
-        const { data: existingAccount, success } =
-          (await api.accounts.getByProvider(
-            account.type === "credentials"
-              ? token.email!
-              : account.providerAccountId
-          )) as ActionResponse<IAccountDoc>;
+        const existingAccount = await findAccountByProviderIdentity(
+          account.provider,
+          account.type === "credentials"
+            ? token.email!
+            : account.providerAccountId
+        );
 
-        if (!success || !existingAccount) return token;
+        if (!existingAccount) return token;
 
         const userId = existingAccount.userId;
 
@@ -91,13 +89,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             : (user.name?.toLowerCase() as string),
       };
 
-      const { success } = (await api.auth.oAuthSignIn({
+      await persistVerifiedOAuthIdentity({
         user: userInfo,
         provider: account.provider as "github" | "google",
         providerAccountId: account.providerAccountId,
-      })) as ActionResponse;
-
-      if (!success) return false;
+      });
 
       return true;
     },

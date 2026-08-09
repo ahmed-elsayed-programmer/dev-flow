@@ -9,6 +9,12 @@ import Tag, { ITagDoc } from "@/database/tag.model";
 import { action } from "../handlers/action";
 import { handleError } from "../handlers/error";
 import {
+  escapeRegex,
+  exactCaseInsensitiveRegex,
+  normalizeTagName,
+  normalizedTagNames,
+} from "../search";
+import {
   AskQuestionSchema,
   EditQuestionSchema,
   GetQuestionSchema,
@@ -49,7 +55,7 @@ export async function createQuestion(
 
     for (const tag of tags) {
       const existingTag = await Tag.findOneAndUpdate(
-        { name: { $regex: new RegExp(`^${tag}$`, "i") } },
+        { name: { $regex: exactCaseInsensitiveRegex(tag) } },
         { $setOnInsert: { name: tag }, $inc: { questions: 1 } },
         { upsert: true, new: true, session }
       );
@@ -116,14 +122,16 @@ export async function editQuestion(
       await question.save({ session });
     }
 
+    const submittedTagNames = normalizedTagNames(tags);
+
     const tagsToAdd = tags.filter(
       (tag) =>
         !question.tags.some(
-          (t: ITagDoc) => t.name.toLowerCase() === tag.toLowerCase()
+          (t: ITagDoc) => normalizeTagName(t.name) === normalizeTagName(tag)
         )
     );
     const tagsToRemove = question.tags.filter(
-      (tag: ITagDoc) => !tags.includes(tag.name.toLowerCase())
+      (tag: ITagDoc) => !submittedTagNames.has(normalizeTagName(tag.name))
     );
 
     const newTagDocuments = [];
@@ -131,7 +139,7 @@ export async function editQuestion(
     if (tagsToAdd.length > 0) {
       for (const tag of tagsToAdd) {
         const existingTag = await Tag.findOneAndUpdate(
-          { name: { $regex: new RegExp(`^${tag}$`, "i") } },
+          { name: { $regex: exactCaseInsensitiveRegex(tag) } },
           { $setOnInsert: { name: tag }, $inc: { questions: 1 } },
           { upsert: true, new: true, session }
         );
@@ -161,9 +169,14 @@ export async function editQuestion(
         { session }
       );
 
-      question.tags = question.tags.filter(
-        (tagId: mongoose.Types.ObjectId) => !tagsToRemove.includes(tagId)
+      const removedTagIds = new Set(
+        tagIdsToRemove.map((tagId: mongoose.Types.ObjectId) => tagId.toString())
       );
+
+      question.tags = question.tags.filter((tag: ITagDoc) => {
+        const tagId = tag._id?.toString() || tag.toString();
+        return !removedTagIds.has(tagId);
+      });
     }
 
     if (newTagDocuments.length > 0) {
@@ -235,8 +248,8 @@ export async function getQuestions(
 
   if (query) {
     filterQuery.$or = [
-      { title: { $regex: new RegExp(query, "i") } },
-      { content: { $regex: new RegExp(query, "i") } },
+      { title: { $regex: new RegExp(escapeRegex(query), "i") } },
+      { content: { $regex: new RegExp(escapeRegex(query), "i") } },
     ];
   }
 
@@ -247,7 +260,7 @@ export async function getQuestions(
       sortCriteria = { createdAt: -1 };
       break;
     case "unanswered":
-      filterQuery.answers = 0;
+      filterQuery.answers = { $size: 0 };
       sortCriteria = { createdAt: -1 };
       break;
     case "popular":
@@ -263,7 +276,7 @@ export async function getQuestions(
 
     const questions = await Question.find(filterQuery)
       .populate("tags", "name")
-      // .populate("author", "name image")
+      .populate("author", "name image")
       .lean()
       .sort(sortCriteria)
       .skip(skip)
